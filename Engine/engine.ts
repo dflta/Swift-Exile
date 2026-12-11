@@ -356,7 +356,7 @@ function buildState(item: ParsedItem, previous?: State): State {
     useEn:
       (AppConfig().language === "cmn-Hant" && AppConfig().realm === "pc-ggg") ||
       AppConfig().preferredTradeSite === "www",
-    currency: prevTrade?.currency,
+    currency: prevTrade?.currency ?? null,
     listingType: prevTrade?.listingType,
     defaultAllSelected: w.defaultAllSelected,
   };

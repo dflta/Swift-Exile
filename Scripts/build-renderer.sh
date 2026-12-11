@@ -16,11 +16,10 @@ cd "$RENDERER"
 if [ ! -d node_modules ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then
   npm ci --no-audit --no-fund
 fi
-# Item and stat lookup indexes (public/data/<lang>/*.index.bin). They aren't in git; upstream CI
-# generates them before building (.github/workflows/main.yml). Without them every item lookup
-# fails and the price check shows "An error occurred while parsing the item".
-npm run make-index-files --silent
 # `npm run build` also runs vue-tsc type checking; upstream CI covers that, so call Vite directly.
+# The build also writes the item and stat lookup indexes (public/data/<lang>/*.index.bin) through
+# upstream's make-index-files Vite plugin. Without them every item lookup fails and the price check
+# shows "An error occurred while parsing the item"; the check at the end catches that.
 npx vite build --logLevel warn
 # Headless price-check engine (Engine/engine.ts) built from the same upstream sources.
 npx vite build --config "$ROOT/Engine/vite.config.mjs"
