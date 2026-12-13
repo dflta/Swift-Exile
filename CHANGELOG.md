@@ -5,8 +5,9 @@
 - New look for the notices and the experience tracker. The tracker now shows "Dif", the area level
   compared with yours, in place of "Over".
 - Fixed: SwiftExile could crash when the price check grew to show trade results.
-- Updated to Exiled Exchange 2 0.16.5: game data for 1.0, new shield types, and fixes for
-  augments in sockets, twice-corrupted items and unknown mods.
+- Updated to Exiled Exchange 2 1.0.101: game data for 1.0, new shield types, price checks for
+  swords, daggers, traps and assassin's coins, and fixes for augments in sockets,
+  twice-corrupted items and unknown mods.
 
 ## 0.1.5
 
