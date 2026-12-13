@@ -16,6 +16,8 @@
 - Native price check: rare and magic items with room for more modifiers get Empty Prefix and
   Empty Suffix filters next to Item Level and Sockets, to search for items with the same open
   slots. Turn on one or both.
+- Fixed: the trade search could fail with "JSON Parse error" when poe.ninja has no price for some
+  currencies, as at the start of the 1.0 leagues.
 - Native price check: shows "Twice Corrupted", and magic and normal items get a Magic or Normal
   button to search that rarity only or any non-unique item.
 - Settings ▸ Price check: default listing type and default currency. The currency applies when

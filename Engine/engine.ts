@@ -652,8 +652,9 @@ export async function search(): Promise<string> {
         price: r.priceAmount,
         currency: r.priceCurrency,
         currencyIcon: currencyIcons[r.priceCurrency] ?? null,
-        normalizedPrice: r.normalizedPrice ?? null,
-        normalizedCurrency: r.normalizedPriceCurrency?.id ?? null,
+        // Without poe.ninja rates (e.g. a new league) upstream normalizes to "0": show nothing then.
+        normalizedPrice: hasNormalizedPrice(r.normalizedPrice) ? r.normalizedPrice! : null,
+        normalizedCurrency: hasNormalizedPrice(r.normalizedPrice) ? (r.normalizedPriceCurrency?.id ?? null) : null,
         listed: r.relativeDate,
         account: r.accountName,
         status: r.accountStatus,
@@ -691,6 +692,8 @@ export async function search(): Promise<string> {
     : [];
   return json({ api: "bulk", groups });
 }
+
+const hasNormalizedPrice = (price: string | undefined) => price !== undefined && Number(price) > 0;
 
 /** One filter per modifier line (implicits, explicits, ...), all off; for the Each mod preset. */
 function eachModFilters(item: ParsedItem, searchStatRange: number): StatFilter[] {
