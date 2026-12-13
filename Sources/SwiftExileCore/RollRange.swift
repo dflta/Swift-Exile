@@ -19,7 +19,7 @@ public struct RollRange: Equatable, Sendable {
     public var roll: Double
     public var min: Double?
     public var max: Double?
-    public var decimal: Bool
+    public var decimal: RollDecimals
 
     public init?(roll: StatRoll) {
         // Negative ranges like -1(-5--1) can arrive in either order; the track always runs from the
@@ -29,7 +29,7 @@ public struct RollRange: Equatable, Sendable {
                   min: roll.min, max: roll.max, decimal: roll.decimal)
     }
 
-    public init(lower: Double, upper: Double, roll: Double, min: Double?, max: Double?, decimal: Bool) {
+    public init(lower: Double, upper: Double, roll: Double, min: Double?, max: Double?, decimal: RollDecimals) {
         self.lower = lower
         self.upper = upper
         self.roll = roll
@@ -73,16 +73,19 @@ public struct RollRange: Equatable, Sendable {
     }
 
     /// Upstream's `percentRoll(value, 0, floor|ceil, dp)`.
-    public static func round(_ value: Double, decimal: Bool, up: Bool) -> Double {
+    public static func round(_ value: Double, decimal: RollDecimals, up: Bool) -> Double {
         let scale = pow(10, Double(decimalPlaces(value, decimal: decimal)))
         let scaled = (value + .ulpOfOne) * scale
         return (up ? scaled.rounded(.up) : scaled.rounded(.down)) / scale
     }
 
     /// Upstream's `decimalPlaces(value, dp)`.
-    public static func decimalPlaces(_ value: Double, decimal: Bool) -> Int {
-        if !decimal || abs(value) >= 10 { return 0 }
-        return abs(value) < 2.3 ? 2 : 1
+    public static func decimalPlaces(_ value: Double, decimal: RollDecimals) -> Int {
+        switch decimal {
+        case .exact(let places): return places
+        case .none: return 0
+        case .auto: return abs(value) >= 10 ? 0 : abs(value) < 2.3 ? 2 : 1
+        }
     }
 
     /// Short text for a value: "41", "1.25".
@@ -92,5 +95,27 @@ public struct RollRange: Equatable, Sendable {
         while text.hasSuffix("0") { text.removeLast() }
         if text.hasSuffix(".") { text.removeLast() }
         return text
+    }
+}
+
+/// How many decimal places a stat's roll keeps: upstream's `dp`, which is `false` (none), `true`
+/// (automatic: 2 below 2.3, 1 below 10, else none) or, since the 1.0 data, an exact number, e.g. 2
+/// for "+#% to Critical Hit Chance".
+public enum RollDecimals: Decodable, Equatable, Sendable, ExpressibleByBooleanLiteral {
+    case none
+    case auto
+    case exact(Int)
+
+    public init(booleanLiteral value: Bool) {
+        self = value ? .auto : .none
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let flag = try? container.decode(Bool.self) {
+            self = flag ? .auto : .none
+        } else {
+            self = .exact(Swift.max(0, try container.decode(Int.self)))
+        }
     }
 }

@@ -1,16 +1,22 @@
 import AppKit
 import SwiftUI
 
-/// A short notice over the game: SwiftExile's "ready" notice when it finds the game (in place of
-/// Exiled Exchange 2's, LoadingAnimation.vue), and "waiting for Wine's clipboard" while a stash
-/// search waits. Click-through; fades out by itself.
+/// A short banner over the game: `BannerReady` when SwiftExile finds the game (in place of Exiled
+/// Exchange 2's notice, LoadingAnimation.vue), and `BannerWineClipboard` while a stash search waits
+/// for Wine's clipboard. Click-through; fades out by itself.
 @MainActor
-final class NoticeController {
-    struct Notice {
-        var title: String
-        var message: String
-        /// A spinner instead of the app icon.
-        var showsProgress = false
+final class BannerController {
+    enum Kind {
+        case ready
+        case wineClipboard
+
+        @ViewBuilder
+        var view: some View {
+            switch self {
+            case .ready: BannerReady()
+            case .wineClipboard: BannerWineClipboard()
+            }
+        }
     }
 
     private let panel: NSPanel
@@ -30,10 +36,10 @@ final class NoticeController {
         panel.level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1) // after isFloatingPanel
     }
 
-    /// Shows the notice centered over the game, a fifth of the way up.
+    /// Shows the banner centered over the game, a fifth of the way up.
     /// - Parameter game: the game's area, Cocoa coordinates.
-    func show(_ notice: Notice, over game: CGRect, for seconds: TimeInterval) {
-        let hosting = NSHostingView(rootView: NoticeView(notice: notice))
+    func show(_ kind: Kind, over game: CGRect, for seconds: TimeInterval) {
+        let hosting = NSHostingView(rootView: kind.view)
         hosting.sizingOptions = [.intrinsicContentSize]
         panel.contentView = hosting
         let size = hosting.fittingSize
@@ -63,9 +69,9 @@ final class NoticeController {
                                              })
     }
 
-    /// Renders a notice to a PNG (development checks).
-    func snapshot(_ notice: Notice, to url: URL) -> Bool {
-        let view = NSHostingView(rootView: NoticeView(notice: notice))
+    /// Renders a banner to a PNG (development checks).
+    func snapshot(_ kind: Kind, to url: URL) -> Bool {
+        let view = NSHostingView(rootView: kind.view)
         view.setFrameSize(view.fittingSize)
         let window = NSWindow(contentRect: NSRect(origin: CGPoint(x: -4000, y: 0), size: view.fittingSize),
                               styleMask: [.borderless], backing: .buffered, defer: false)
@@ -77,47 +83,20 @@ final class NoticeController {
     }
 }
 
-extension NoticeController.Notice {
-    static let ready = Self(title: "SwiftExile", message: "Ready and running in the background")
-    static let clipboardWait = Self(title: "Waiting for Wine's clipboard",
-                                    message: "It takes about 2 seconds", showsProgress: true)
-}
-
-private struct NoticeView: View {
-    let notice: NoticeController.Notice
-
+/// SwiftExile found the game.
+struct BannerReady: View {
     var body: some View {
-        HStack(spacing: 12) {
-            Group {
-                if notice.showsProgress {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Image(nsImage: NSApp.applicationIconImage).resizable()
-                }
-            }
-            .frame(width: 32, height: 32)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(notice.title).font(.system(size: 13, weight: .bold))
-                Text(notice.message).font(.system(size: 11)).foregroundStyle(.secondary)
-            }
+        Banner(title: "SwiftExile", message: "Ready and running in the background") {
+            Image(nsImage: NSApp.applicationIconImage).resizable()
         }
-        .padding(.vertical, 12)
-        .padding(.leading, 12)
-        .padding(.trailing, 20)
-        .glassBackground(cornerRadius: 20)
-        .fixedSize()
     }
 }
 
-extension View {
-    /// Liquid Glass on macOS 26 and later, a material before it.
-    @ViewBuilder
-    func glassBackground(cornerRadius: CGFloat) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        if #available(macOS 26, *) {
-            glassEffect(.regular, in: shape)
-        } else {
-            background(.regularMaterial, in: shape)
+/// A stash search waits for Wine to hand the copied item to the game (about 2 s).
+struct BannerWineClipboard: View {
+    var body: some View {
+        Banner(title: "Waiting for Wine's clipboard", message: "It takes about 2 seconds") {
+            ProgressView().controlSize(.small)
         }
     }
 }

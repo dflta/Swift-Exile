@@ -100,6 +100,7 @@ private struct GameTab: View {
     let store: OverlaySettingsStore
     let actions: AppDelegate
     @AppStorage(OverlayController.restoreOnReturnKey) private var restoreOnReturn = false
+    @AppStorage(AppearanceMode.defaultsKey) private var appearance = AppearanceMode.system.rawValue
 
     var body: some View {
         Form {
@@ -147,6 +148,17 @@ private struct GameTab: View {
                 Text("Everything hides while you're in another app. On: when you come back, what you had open is there again: the open overlay, SwiftExile's settings, a price check, the item check. Off: the overlay and unpinned panels close when you switch away.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            Section {
+                Picker("Appearance", selection: $appearance) {
+                    ForEach(AppearanceMode.allCases) { Text($0.label).tag($0.rawValue) }
+                }
+                .onChange(of: appearance) { _, newValue in (AppearanceMode(rawValue: newValue) ?? .system).apply() }
+            } header: {
+                Text("Appearance")
+            } footer: {
+                Text("For this window, the notices, and the experience tracker. Automatic follows macOS. The price check, item check, and overlay bar are always dark.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("SwiftExile") {
                 if store.settings != nil {
                     Toggle("Show a notice when the game is found", isOn: Binding(
@@ -192,6 +204,12 @@ private struct PriceCheckTab: View {
                     Toggle("Select all stats by default", isOn: store.widgetBool("price-check", "defaultAllSelected"))
                     Toggle("Always show modifier tiers", isOn: store.widgetBool("price-check", "alwaysShowTier"))
                     Toggle("Use the stack size as the minimum stock (bulk)", isOn: store.widgetBool("price-check", "activateStockFilter"))
+                    Picker("Default listing type", selection: store.widgetText("price-check", "listingType", fallback: "securable")) {
+                        ForEach(TradeOptions.listingTypes, id: \.id) { Text($0.label).tag($0.id) }
+                    }
+                    Picker("Default currency", selection: store.widgetOptionalText("price-check", "defaultCurrency")) {
+                        ForEach(TradeOptions.currencies, id: \.label) { Text($0.label).tag($0.id) }
+                    }
                     Picker("Group listings by seller", selection: store.widgetText("price-check", "collapseListings", fallback: "api")) {
                         Text("Trade site").tag("api")
                         Text("SwiftExile").tag("app")
@@ -199,7 +217,7 @@ private struct PriceCheckTab: View {
                 } header: {
                     Text("Search")
                 } footer: {
-                    Text("“Right away” searches uniques, currency, and similar items as soon as the price check opens. Hotkeys are on the Hotkeys page. Saved in Exiled Exchange 2's settings.")
+                    Text("“Right away” searches uniques, currency, and similar items as soon as the price check opens. The default currency applies when you check a different item; checking the same item again keeps your last choice. Hotkeys are on the Hotkeys page. Saved in Exiled Exchange 2's settings.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

@@ -69,6 +69,8 @@ interface PriceCheckWidgetConfig {
   smartInitialSearch: boolean;
   lockedInitialSearch: boolean;
   alwaysShowTier: boolean;
+  defaultCurrency: string | null;
+  listingType: "online" | "any" | "available" | "securable" | "onlineleague";
 }
 
 interface State {
@@ -96,6 +98,8 @@ const WIDGET_DEFAULTS: PriceCheckWidgetConfig = {
   smartInitialSearch: true,
   lockedInitialSearch: true,
   alwaysShowTier: false,
+  defaultCurrency: null,
+  listingType: "securable",
 };
 const widget = () => ({
   ...WIDGET_DEFAULTS,
@@ -138,6 +142,16 @@ const PRESET_LABELS: Record<string, string> = {
   [EACH_MOD_PRESET]: "Each mod",
 };
 
+/** Upstream replaces an ended league with the trade site's third league, which was the softcore
+ *  challenge league until PoE2 1.0 listed the new leagues first (now it is Standard). Pick the first
+ *  softcore league that isn't Standard instead. */
+function pickChallengeLeague(leagues: ReturnType<typeof useLeagues>) {
+  const challenge = leagues.list.value.find(
+    (league) => !["Standard", "Hardcore"].includes(league.id) && !league.id.startsWith("HC ") && !/SSF/.test(league.id),
+  );
+  if (challenge) leagues.selectedId.value = challenge.id;
+}
+
 /** Loads settings, item data, leagues, poe.ninja prices, and currency icons. Call once. */
 export async function init(): Promise<string> {
   // The engine never talks to the overlay's event socket (it would steal item events).
@@ -146,7 +160,9 @@ export async function init(): Promise<string> {
   await Data.init(AppConfig().language);
   applyAugmentSupplement();
   const leagues = useLeagues();
+  const savedLeague = AppConfig().leagueId;
   await leagues.load();
+  if (leagues.selectedId.value !== savedLeague) pickChallengeLeague(leagues);
   usePoeninja().queuePricesFetch();
   tradeApi = useTradeApi();
   bulkApi = useBulkApi();
@@ -348,6 +364,11 @@ function detectAugments(item: ParsedItem) {
 function buildState(item: ParsedItem, previous?: State): State {
   const w = widget();
   const prevTrade = previous ? activePreset(previous).filters.trade : undefined;
+  // Like CheckedItem.vue: keep the currency for the same item, else the default from settings.
+  const sameItem =
+    previous &&
+    previous.item.info.namespace === item.info.namespace &&
+    previous.item.info.refName === item.info.refName;
   const options = {
     league: useLeagues().selectedId.value!,
     collapseListings: w.collapseListings,
@@ -356,8 +377,8 @@ function buildState(item: ParsedItem, previous?: State): State {
     useEn:
       (AppConfig().language === "cmn-Hant" && AppConfig().realm === "pc-ggg") ||
       AppConfig().preferredTradeSite === "www",
-    currency: prevTrade?.currency ?? null,
-    listingType: prevTrade?.listingType,
+    currency: sameItem ? (prevTrade?.currency ?? null) : w.defaultCurrency,
+    listingType: prevTrade?.listingType ?? w.listingType,
     defaultAllSelected: w.defaultAllSelected,
   };
   const presets = createPresets(item, options);
@@ -541,6 +562,8 @@ export function setItemFilter(key: string, disabled: boolean, value: number | nu
   const filters = activePreset(state).filters;
   if (key === "corrupted") {
     if (filters.corrupted) filters.corrupted.value = !disabled;
+  } else if (key === "rarity") {
+    if (filters.rarity) filters.rarity.disabled = disabled;
   } else if (key === "searchRelaxed") {
     if (filters.searchRelaxed) filters.searchRelaxed.disabled = disabled;
   } else {
@@ -557,7 +580,8 @@ export function setItemFilter(key: string, disabled: boolean, value: number | nu
 export function setTradeOption(key: "listingType" | "listed" | "currency", value: string | null): string {
   if (!state) return json({ error: "no item" });
   const trade = activePreset(state).filters.trade as Record<string, unknown>;
-  trade[key] = value ?? undefined;
+  // listed and currency use null for "any" (ItemFilters.trade).
+  trade[key] = key === "listingType" ? (value ?? undefined) : value;
   return json(updated(state));
 }
 
@@ -715,7 +739,8 @@ function describeItem(item: ParsedItem) {
     quality: item.quality ?? null,
     gemLevel: item.gemLevel ?? null,
     stackSize: item.stackSize?.value ?? null,
-    corrupted: item.isCorrupted,
+    corrupted: Boolean(item.isCorrupted),
+    twiceCorrupted: Boolean(item.isCorrupted?.twice),
     unidentified: item.isUnidentified,
   };
 }
@@ -738,10 +763,21 @@ function describeItemFilters(filters: ItemFilters, item: ParsedItem) {
     out.push({
       key: "corrupted",
       kind: "logical",
-      label: filters.corrupted.value ? "Corrupted" : "Not Corrupted",
+      label: !filters.corrupted.value ? "Not Corrupted" : filters.corrupted.twice ? "Twice Corrupted" : "Corrupted",
       value: null,
       max: null,
       disabled: !filters.corrupted.value,
+    });
+  }
+  // Magic or normal items search that rarity; off searches any non-unique (FiltersBlock.vue).
+  if (filters.rarity && (filters.rarity.value === "magic" || filters.rarity.value === "normal")) {
+    out.push({
+      key: "rarity",
+      kind: "logical",
+      label: filters.rarity.value === "magic" ? "Magic" : "Normal",
+      value: null,
+      max: null,
+      disabled: filters.rarity.disabled,
     });
   }
   for (const [path, label] of NUMERIC_FILTERS) {
@@ -843,7 +879,10 @@ function tiers(filter: StatFilter, item: ParsedItem) {
   return out.sort((a, b) => a.tier - b.tier);
 }
 
-function formatRoll(value: number, decimal: boolean) {
+// \`dp\` is typed boolean upstream but the stat data can also give an exact number of places
+// (e.g. 2 for "+#% to Critical Hit Chance").
+function formatRoll(value: number, decimal: boolean | number) {
+  if (typeof decimal === "number") return value.toFixed(decimal).replace(/\.0+$|(\.\d*?)0+$/, "$1");
   return decimal ? value.toFixed(2).replace(/\.?0+$/, "") : String(Math.round(value));
 }
 

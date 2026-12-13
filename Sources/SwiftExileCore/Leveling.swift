@@ -71,6 +71,30 @@ public enum ExperiencePenalty {
         let player = Double(playerLevel)
         return 100 * max(0.01, pow((player + 5) / (player + 5 + pow(effectiveDiff, 2.5)), 1.3))
     }
+
+    /// The whole percent the tracker shows: 100 only when there's no penalty (99.95 and up).
+    public static func displayPercent(_ multiplier: Double) -> Int {
+        multiplier >= 99.95 ? 100 : Int(multiplier)
+    }
+}
+
+/// Color band of the experience you get, from the tracker's design (by the percent shown).
+public enum ExperienceBand: Equatable, Sendable {
+    case full     // 90–100 %: green
+    case reduced  // 76–89 %: orange
+    case low      // 31–75 %: red
+    case minimal  // 1–30 %: brown
+    case none     // 0 %: dimmed
+
+    public init(percent: Int) {
+        switch percent {
+        case 90...: self = .full
+        case 76...: self = .reduced
+        case 31...: self = .low
+        case 1...: self = .minimal
+        default: self = .none
+        }
+    }
 }
 
 /// The tracker's state: your level and the last area you entered.

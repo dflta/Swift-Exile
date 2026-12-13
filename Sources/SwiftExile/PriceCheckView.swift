@@ -52,7 +52,7 @@ struct PriceCheckView: View {
                             if let level = item.itemLevel { Text("ilvl \(level)") }
                             if let quality = item.quality, quality > 0 { Text("+\(quality)%") }
                             if let stack = item.stackSize, stack > 1 { Text("×\(stack)") }
-                            if item.corrupted { Text("Corrupted").foregroundStyle(.red) }
+                            if item.corrupted { Text(item.twiceCorrupted == true ? "Twice Corrupted" : "Corrupted").foregroundStyle(.red) }
                             if item.unidentified { Text("Unidentified") }
                         }
                         .fixedSize()
@@ -206,102 +206,264 @@ struct PriceCheckView: View {
 
 // MARK: Price
 
+/// Figma "Price Row" (component set 18:2050): the poe.ninja price. Two lines (Simple=False) with
+/// the stack price, one line (Simple=True) without it; the trend shows when poe.ninja has data.
 private struct NinjaPriceRow: View {
     let price: NinjaPrice
     let onOpen: () -> Void
 
+    // Figma "Labels - Vibrant" and "Fills - Vibrant / Quinary" are drawn with plus-lighter.
+    static let primary = Color(white: 0xF5 / 255.0)
+    static let secondary = Color(white: 0x8A / 255.0)
+    static let tertiary = Color(white: 0x40 / 255.0)
+    static let fill = Color(white: 0x07 / 255.0)
+    static let green = Color(red: 0x3B / 255.0, green: 0xDB / 255.0, blue: 0x63 / 255.0)
+    static let red = Color(red: 1, green: 0x47 / 255.0, blue: 0x47 / 255.0)
+    static let flatLine = Color(red: 0x98 / 255.0, green: 0x98 / 255.0, blue: 0x9F / 255.0)
+    // The system font adds Apple's size-specific tracking; the Figma styles use letter spacing 0.
+    static let untracked15: CGFloat = 0.23
+    static let untracked10: CGFloat = -0.12
+
     var body: some View {
         Button(action: onOpen) {
-            HStack(alignment: .center, spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .center, spacing: 6) {
-                        Text(Self.range(price.min, price.max)).font(.title2.weight(.semibold).monospacedDigit())
-                        CurrencyIcon(url: price.currencyIcon, id: price.currency, size: 24)
-                        if price.stack != nil {
-                            Text("each").font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    if let stack = price.stack {
-                        HStack(spacing: 4) {
-                            Text("×\(stack.count) =").font(.caption).foregroundStyle(.secondary)
-                            Text(Self.range(stack.min, stack.max)).font(.callout.weight(.semibold).monospacedDigit())
-                            CurrencyIcon(url: stack.currencyIcon, id: stack.currency, size: 16)
-                        }
-                        .help("Price of \(stack.count) items (the Stock amount)")
-                    }
-                }
-                Spacer(minLength: 6)
-                VStack(alignment: .trailing, spacing: 2) {
-                    if let points = price.trend, points.compactMap({ $0 }).count >= 2 {
-                        HStack(spacing: 6) {
-                            Sparkline(points: points, color: trendColor)
-                                .frame(width: 60, height: 18)
-                            if let change = price.totalChange {
-                                Label(changeText(change), systemImage: trendSymbol)
-                                    .font(.caption.weight(.semibold).monospacedDigit())
-                                    .foregroundStyle(trendColor)
-                                    .labelStyle(.titleAndIcon)
-                            }
-                        }
-                        .help("Price change over the last 7 days")
-                    }
-                    Text(price.trend == nil ? "poe.ninja" : "poe.ninja · last 7 days")
-                        .font(.system(size: 9))
-                        .foregroundStyle(.tertiary)
-                }
+            Group {
+                if price.isSimple { simpleRow } else { stackRow }
             }
-            .padding(10)
-            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
-            .contentShape(Rectangle())
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background {
+                RoundedRectangle(cornerRadius: 12).fill(Self.fill).blendMode(.plusLighter)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
         .disabled(price.url == nil)
         .help(price.url == nil ? "poe.ninja price" : "Open on poe.ninja")
     }
 
+    /// Simple=True: 32 pt. Price on the left; source, change, and a 48 × 16 chart on the right.
+    private var simpleRow: some View {
+        HStack(spacing: 10) {
+            amount
+                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 8) {
+                source
+                change
+                chart(height: 16)
+            }
+            .fixedSize() // the price column gives way, never the trend (Figma: Trend hugs)
+        }
+        .frame(height: 16)
+    }
+
+    /// Simple=False: 56 pt. Price over the stack price; change over source, then a 48 × 40 chart.
+    private var stackRow: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 0) {
+                amount
+                Spacer(minLength: 0)
+                if let stack = price.stack { stackLine(stack) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .trailing, spacing: 0) {
+                    change
+                    Spacer(minLength: 0)
+                    source
+                }
+                chart(height: 40)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+        }
+        .frame(height: 40)
+    }
+
+    private var amount: some View {
+        HStack(spacing: 4) {
+            Text(Self.range(price.min, price.max))
+                .font(.system(size: 15, weight: .semibold))
+                .tracking(Self.untracked15)
+                .foregroundStyle(Self.primary)
+                .blendMode(.plusLighter)
+            CurrencyIcon(url: price.currencyIcon, id: price.currency, size: 16)
+        }
+        .frame(height: 16)
+    }
+
+    private func stackLine(_ stack: StackPrice) -> some View {
+        HStack(spacing: 4) {
+            Text("×\(stack.count) =")
+                .font(.system(size: 10))
+                .tracking(Self.untracked10)
+                .foregroundStyle(Self.secondary)
+                .blendMode(.plusLighter)
+            HStack(spacing: 2) {
+                Text(Self.range(stack.min, stack.max))
+                    .font(.system(size: 10, weight: .semibold))
+                    .tracking(Self.untracked10)
+                    .foregroundStyle(Self.primary)
+                    .blendMode(.plusLighter)
+                CurrencyIcon(url: stack.currencyIcon, id: stack.currency, size: 12)
+            }
+        }
+        .frame(height: 13)
+        .help("Price of \(stack.count) items (the Stock amount)")
+    }
+
+    @ViewBuilder
+    private var change: some View {
+        if let text = price.changeText {
+            Text("\(Image(systemName: trendSymbol)) \(text)")
+                .font(.system(size: 10, weight: .medium))
+                .tracking(Self.untracked10)
+                .foregroundStyle(changeColor)
+                .frame(height: 13)
+        }
+    }
+
+    private var source: some View {
+        Text(price.sourceText)
+            .font(.system(size: 10))
+            .tracking(Self.untracked10)
+            .foregroundStyle(Self.tertiary)
+            .blendMode(.plusLighter)
+            .frame(height: 13)
+    }
+
+    @ViewBuilder
+    private func chart(height: CGFloat) -> some View {
+        if price.showsTrend, let points = price.trend {
+            Sparkline(points: points, color: lineColor, filled: price.forecast == .up || price.forecast == .down)
+                .frame(width: 48, height: height)
+                .help("Price change over the last 7 days")
+        }
+    }
+
     static func range(_ min: Double, _ max: Double) -> String {
         min == max ? NumberText.short(min) : "\(NumberText.short(min))–\(NumberText.short(max))"
     }
 
-    private func changeText(_ change: Double) -> String {
-        "\(change > 0 ? "+" : "")\(Int(change.rounded()))%"
+    private var changeColor: Color {
+        switch price.forecast {
+        case .up: return Self.green
+        case .down: return Self.red
+        default: return Color.white.opacity(0.55)
+        }
     }
 
-    private var trendColor: Color {
+    private var lineColor: Color {
         switch price.forecast {
-        case .up: return .green
-        case .down: return .red
-        default: return .secondary
+        case .up: return Self.green
+        case .down: return Self.red
+        default: return Self.flatLine
         }
     }
 
     private var trendSymbol: String {
         switch price.forecast {
-        case .up: return "arrow.up.right"
-        case .down: return "arrow.down.right"
-        default: return "arrow.right"
+        case .up: return "arrowtriangle.up.fill"
+        case .down: return "arrowtriangle.down.fill"
+        default: return "minus"
         }
     }
 }
 
+/// 7-day line (Figma "Chart", 48 wide): the line spans x 1…47 and 3 pt in from the top and
+/// bottom, a rounded polyline 1.5 pt wide, with the area under it fading from 20 % to clear.
 private struct Sparkline: View {
     let points: [Double?]
     let color: Color
+    let filled: Bool
 
     var body: some View {
-        let data = points.enumerated().compactMap { index, value in value.map { (day: index, value: $0) } }
-        Chart(data, id: \.day) { point in
-            LineMark(x: .value("Day", point.day), y: .value("Change", point.value))
-                .interpolationMethod(.monotone)
-                .foregroundStyle(color)
-                .lineStyle(StrokeStyle(lineWidth: 1.5, lineCap: .round))
+        Canvas { context, size in
+            let line = Self.line(points, in: CGRect(x: 1, y: 3, width: size.width - 2, height: size.height - 6))
+            if filled, let first = line.first, let last = line.last {
+                var area = Self.path(line)
+                area.addLine(to: CGPoint(x: last.x, y: size.height - 3))
+                area.addLine(to: CGPoint(x: first.x, y: size.height - 3))
+                area.closeSubpath()
+                context.fill(area, with: .linearGradient(
+                    Gradient(colors: [color.opacity(0.2), color.opacity(0)]),
+                    startPoint: CGPoint(x: 0, y: 2), endPoint: CGPoint(x: 0, y: size.height - 2)))
+            }
+            context.stroke(Self.path(line), with: .color(color),
+                           style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
         }
-        .chartXAxis(.hidden)
-        .chartYAxis(.hidden)
-        .chartLegend(.hidden)
-        .chartXScale(domain: 0...max(1, points.count - 1))
+    }
+
+    /// Days with data, scaled to `rect` (higher values up; a flat week sits in the middle).
+    static func line(_ points: [Double?], in rect: CGRect) -> [CGPoint] {
+        let days = points.enumerated().compactMap { index, value in value.map { (index, $0) } }
+        guard let low = days.map(\.1).min(), let high = days.map(\.1).max() else { return [] }
+        let span = max(1, points.count - 1)
+        return days.map { index, value in
+            let y = high == low ? rect.midY : rect.maxY - (value - low) / (high - low) * rect.height
+            return CGPoint(x: rect.minX + CGFloat(index) / CGFloat(span) * rect.width, y: y)
+        }
+    }
+
+    /// Polyline with rounded corners, like Figma's vector corner radius.
+    static func path(_ line: [CGPoint], radius: CGFloat = 4) -> Path {
+        var path = Path()
+        guard let first = line.first else { return path }
+        path.move(to: first)
+        if line.count > 2 {
+            for index in 1..<(line.count - 1) {
+                path.addArc(tangent1End: line[index], tangent2End: line[index + 1], radius: radius)
+            }
+        }
+        path.addLine(to: line[line.count - 1])
+        return path
     }
 }
+
+#if DEBUG
+/// Development check (`SWIFTEXILE_PRICEROW_SNAPSHOT=<dir>`): renders the six Figma Price Row
+/// variants at 2× on Figma's canvas color, `price-row-<simple|stack>-<up|flat|down>.png`, for
+/// comparing with the Figma exports. `SWIFTEXILE_PRICEROW_ICON` = currency icon URL (file:// works).
+@MainActor
+enum PriceRowSnapshot {
+    static func run(folder: String, icon: String) {
+        let up: [Double?] = [0, 4.7, 4, 15, 16, 27.5, 34]
+        let trends: [(String, [Double?], Double)] = [("up", up, 15), ("flat", [0, 0, 0, 0, 0, 0, 0], 0),
+                                                     ("down", up.map { $0.map { 34 - $0 } }, -21)]
+        for simple in [true, false] {
+            for (name, trend, change) in trends {
+                let stack = simple ? "" : #","stack":{"count":20,"min":240,"max":280,"currency":"chaos","currencyIcon":"\#(icon)"}"#
+                let json = """
+                {"min":12,"max":14,"currency":"chaos","currencyIcon":"\(icon)","url":"https://poe.ninja"\(stack),
+                 "trend":[\(trend.map { $0.map { String($0) } ?? "null" }.joined(separator: ","))],"totalChange":\(change)}
+                """
+                guard let price = try? JSONDecoder().decode(NinjaPrice.self, from: Data(json.utf8)) else {
+                    print("[snapshot] price row: bad json"); continue
+                }
+                let size = NSSize(width: 412, height: simple ? 32 : 56)
+                let root = NinjaPriceRow(price: price, onOpen: {})
+                    .frame(width: size.width, height: size.height)
+                    .background(Color(white: 0x56 / 255.0))
+                    .environment(\.colorScheme, .dark)
+                let view = NSHostingView(rootView: root)
+                view.setFrameSize(size)
+                let window = NSWindow(contentRect: NSRect(origin: CGPoint(x: -4000, y: 0), size: size),
+                                      styleMask: [.borderless], backing: .buffered, defer: false)
+                window.contentView = view
+                window.orderBack(nil)
+                let file = "\(folder)/price-row-\(simple ? "simple" : "stack")-\(name).png"
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { // remote icons load asynchronously
+                    view.layoutSubtreeIfNeeded()
+                    if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                        view.cacheDisplay(in: view.bounds, to: rep)
+                        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: file))
+                    }
+                    window.orderOut(nil)
+                    print("[snapshot] \(file)")
+                }
+            }
+        }
+    }
+}
+#endif
 
 // MARK: Item filters
 

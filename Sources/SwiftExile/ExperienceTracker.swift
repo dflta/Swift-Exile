@@ -99,8 +99,14 @@ struct ExperienceTrackerView: View {
 
     var body: some View {
         let state = model.state
+        CardSimple {
+            content(state)
+        }
+    }
+
+    private func content(_ state: LevelingState) -> some View {
         HStack(spacing: 10) {
-            labeled("Lv", state.playerLevel.map(String.init) ?? "?")
+            labeled("Lvl", state.playerLevel.map(String.init) ?? "?")
             labeled("Area", state.areaLevel.map(String.init) ?? "?")
             if let player = state.playerLevel, let area = state.areaLevel {
                 // Area level minus your level: negative when the area is below you.
@@ -108,22 +114,29 @@ struct ExperienceTrackerView: View {
                 labeled("Dif", dif > 0 ? "+\(dif)" : String(dif))
             }
             if let penalty = state.penalty {
-                labeled("Exp", penalty >= 99.95 ? "100%" : "\(Int(penalty))%",
-                        valueColor: penalty >= 99.95 ? .green : (penalty >= 70 ? .orange : .red))
+                let percent = ExperiencePenalty.displayPercent(penalty)
+                labeled("Exp", "\(percent)%", valueStyle: Self.style(for: ExperienceBand(percent: percent)))
             }
         }
         .font(.system(size: 12).monospacedDigit())
         .lineLimit(1)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-        .fixedSize()
     }
 
-    private func labeled(_ label: String, _ value: String, valueColor: Color = .primary) -> some View {
+    /// Exp value colors from the design: green, orange, red, brown, then dimmed at 0 %.
+    private static func style(for band: ExperienceBand) -> AnyShapeStyle {
+        switch band {
+        case .full: AnyShapeStyle(Color.green)
+        case .reduced: AnyShapeStyle(Color.orange)
+        case .low: AnyShapeStyle(Color.red)
+        case .minimal: AnyShapeStyle(Color.brown)
+        case .none: AnyShapeStyle(.quaternary)
+        }
+    }
+
+    private func labeled(_ label: String, _ value: String, valueStyle: AnyShapeStyle = AnyShapeStyle(.primary)) -> some View {
         HStack(spacing: 3) {
             Text(label).foregroundStyle(.secondary)
-            Text(value).fontWeight(.semibold).foregroundStyle(valueColor)
+            Text(value).fontWeight(.semibold).foregroundStyle(valueStyle)
         }
     }
 }

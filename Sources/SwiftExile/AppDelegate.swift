@@ -43,10 +43,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var nativePriceCheck: NativePriceCheckController?
     private var itemCheck: ItemCheckController?
     private var engine: PriceCheckEngine?
-    private let notice = NoticeController()
+    private let banner = BannerController()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installSignalHandlers()
+        AppearanceMode.current.apply()
         UserDefaults.standard.register(defaults: [ShortcutController.nativePriceCheckDefaultsKey: true,
                                                   ShortcutController.nativeItemCheckDefaultsKey: true,
                                                   ShortcutController.clipboardWaitNoticeKey: true])
@@ -193,21 +194,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         xpTracker.isEnabled = gameLog.nativeTracker
         experienceTracker = xpTracker
         hideWebExperienceWidget(gameLog.nativeTracker, webHost: webHost)
-        // SwiftExile shows its own "ready" notice (ReadyNoticeController) instead of the overlay's.
+        // SwiftExile shows its own "ready" banner (BannerReady) instead of the overlay's.
         webHost.setPageStyle("hide-ready-notice", css: #"[class*="_widget_"]:has(> [class*="_box_"] > .py-2.px-4 > .text-base) { display: none !important; }"#)
         if gameLog.nativeTracker { gameLog.setNativeTracker(true, save: false) }
         overlay.setRestoreOnReturn(UserDefaults.standard.bool(forKey: OverlayController.restoreOnReturnKey))
         shortcuts.onClipboardWait = { [weak self] seconds in
             guard let self else { return }
-            guard let seconds else { self.notice.hide(); return }
+            guard let seconds else { self.banner.hide(); return }
             guard UserDefaults.standard.bool(forKey: ShortcutController.clipboardWaitNoticeKey),
                   let game = self.status.gameRect else { return }
-            self.notice.show(.clipboardWait, over: game, for: seconds + 0.5)
+            self.banner.show(.wineClipboard, over: game, for: seconds + 0.5)
         }
         overlay.onGameAttached = { [weak self, weak shortcuts, weak gameLog] in
             shortcuts?.gameAttached()
             gameLog?.gameAttached()
-            self?.showReadyNotice()
+            self?.showBannerReady()
         }
         // Native SwiftUI price check (preview), driven by upstream's logic in a hidden web view.
         let engine = PriceCheckEngine(serverPort: status.serverPort, log: { line in Task { await hub.log(line) } })
@@ -376,6 +377,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         // Development: render every page of SwiftExile's window to PNGs in this folder.
+        #if DEBUG
+        if let folder = ProcessInfo.processInfo.environment["SWIFTEXILE_PRICEROW_SNAPSHOT"] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                PriceRowSnapshot.run(folder: folder, icon: ProcessInfo.processInfo.environment["SWIFTEXILE_PRICEROW_ICON"] ?? "")
+            }
+        }
+        #endif
         if let folder = ProcessInfo.processInfo.environment["SWIFTEXILE_SETTINGS_SNAPSHOT"] {
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
                 guard let self else { return }
@@ -399,14 +407,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(folder)/overlay-bar.png"))
                     }
                 }
-                _ = self.notice.snapshot(.ready, to: URL(fileURLWithPath: "\(folder)/ready-notice.png"))
-                _ = self.notice.snapshot(.clipboardWait, to: URL(fileURLWithPath: "\(folder)/clipboard-wait-notice.png"))
+                _ = self.banner.snapshot(.ready, to: URL(fileURLWithPath: "\(folder)/banner-ready.png"))
+                _ = self.banner.snapshot(.wineClipboard, to: URL(fileURLWithPath: "\(folder)/banner-wine-clipboard.png"))
                 for (name, scheme) in [("dark", ColorScheme.dark), ("light", .light)] {
                     let rows = VStack(alignment: .leading, spacing: 6) {
-                        ForEach([20, 17, 14, 10], id: \.self) { area in
+                        // One row per Exp color: 100 % and 94 % green, 89 % orange, 75 % red, 20 % brown.
+                        ForEach([(18, 20), (18, 17), (60, 58), (18, 16), (18, 13)], id: \.1) { player, area in
                             ExperienceTrackerView(model: {
                                 let model = LevelingModel()
-                                model.state = LevelingState(playerLevel: 18, areaLevel: area)
+                                model.state = LevelingState(playerLevel: player, areaLevel: area)
                                 return model
                             }())
                         }
@@ -545,13 +554,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         overlay?.setRestoreOnReturn(on)
     }
 
-    /// SwiftExile's own "ready" notice when the game is found (Exiled Exchange 2's is hidden).
-    private func showReadyNotice() {
+    /// SwiftExile's own "ready" banner when the game is found (Exiled Exchange 2's is hidden).
+    private func showBannerReady() {
         guard overlaySettings.settings?.showAttachNotification ?? true else { return }
         // The game's window frame settles a moment after it's found.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
             guard let self, let game = self.status.gameRect else { return }
-            self.notice.show(.ready, over: game, for: 2.5)
+            self.banner.show(.ready, over: game, for: 2.5)
         }
     }
 

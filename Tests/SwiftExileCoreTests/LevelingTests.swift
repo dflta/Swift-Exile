@@ -25,6 +25,22 @@ import Testing
         #expect(ExperiencePenalty.multiplier(playerLevel: 18, areaLevel: 20) == 100)
     }
 
+    @Test func experienceBandsMatchTheDesign() {
+        // Boundaries from the design: 90 green, 89 orange, 76 orange, 75 red, 31 red, 30 brown, 1 brown, 0 dimmed.
+        let cases: [(Int, ExperienceBand)] = [(100, .full), (90, .full), (89, .reduced), (76, .reduced),
+                                              (75, .low), (31, .low), (30, .minimal), (1, .minimal), (0, .none)]
+        for (percent, band) in cases { #expect(ExperienceBand(percent: percent) == band, "\(percent)%") }
+        #expect(ExperiencePenalty.displayPercent(100) == 100)
+        #expect(ExperiencePenalty.displayPercent(99.96) == 100)
+        #expect(ExperiencePenalty.displayPercent(99.9) == 99)
+        #expect(ExperiencePenalty.displayPercent(1) == 1) // the game's 1 % floor
+        // The rows of the dev snapshot (SWIFTEXILE_SETTINGS_SNAPSHOT) cover every reachable color.
+        let rows = [(18, 20), (18, 17), (60, 58), (18, 16), (18, 13)].map {
+            ExperiencePenalty.displayPercent(ExperiencePenalty.multiplier(playerLevel: $0.0, areaLevel: $0.1))
+        }
+        #expect(rows == [100, 94, 89, 75, 20])
+    }
+
     @Test func townsDontChangeTheArea() {
         var state = LevelingState()
         state.apply(.levelUp(character: "A", characterClass: "B", level: 18))

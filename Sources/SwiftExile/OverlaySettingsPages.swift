@@ -37,10 +37,15 @@ extension OverlaySettingsStore {
             set: { value in self.update { $0.updateWidget(type) { $0[key] = .string(value) } } })
     }
 
-    func widgetHotkey(_ type: String, _ key: String) -> Binding<String?> {
+    /// A text setting where nil (JSON null) means "none" or "any".
+    func widgetOptionalText(_ type: String, _ key: String) -> Binding<String?> {
         Binding(
             get: { OverlaySettings.string(self.settings?.widget(type)?[key]) },
             set: { value in self.update { $0.updateWidget(type) { $0[key] = value.map(JSONValue.string) ?? .null } } })
+    }
+
+    func widgetHotkey(_ type: String, _ key: String) -> Binding<String?> {
+        widgetOptionalText(type, key)
     }
 }
 

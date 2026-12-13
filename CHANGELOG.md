@@ -3,11 +3,22 @@
 ## Unreleased
 
 - New look for the notices and the experience tracker. The tracker now shows "Dif", the area level
-  compared with yours, in place of "Over".
+  compared with yours, in place of "Over", and colors the experience you get: green
+  from 90%, orange from 76%, red from 31%, brown below that.
+- Settings ▸ Game ▸ Appearance: light, dark, or automatic (follows macOS) for the settings window,
+  the notices, and the experience tracker.
+- New look for the poe.ninja price in the price check: more compact, one line for items without a
+  stack price, and an arrow with the 7-day change next to the chart.
 - Fixed: SwiftExile could crash when the price check grew to show trade results.
 - Updated to Exiled Exchange 2 1.0.101: game data for 1.0, new shield types, price checks for
   swords, daggers, traps and assassin's coins, and fixes for augments in sockets,
   twice-corrupted items and unknown mods.
+- Native price check: shows "Twice Corrupted", and magic and normal items get a Magic or Normal
+  button to search that rarity only or any non-unique item.
+- Settings ▸ Price check: default listing type and default currency. The currency applies when
+  you check a different item; checking the same item again keeps your last choice.
+- Fixed: when a league ends, the price check now switches to the new challenge league instead
+  of Standard.
 
 ## 0.1.5
 

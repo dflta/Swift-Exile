@@ -25,6 +25,8 @@ public struct PriceCheckItem: Decodable, Equatable, Sendable {
     public var gemLevel: Int?
     public var stackSize: Int?
     public var corrupted: Bool
+    /// Corrupted twice (PoE2 1.0); older engine builds leave it out.
+    public var twiceCorrupted: Bool?
     public var unidentified: Bool
 }
 
@@ -38,7 +40,7 @@ public struct StatRoll: Decodable, Equatable, Sendable {
     public var boundsMax: Double?
     /// "unique" (the unique's roll range, as upstream) or "tier" (the modifier tiers' range).
     public var boundsKind: String?
-    public var decimal: Bool
+    public var decimal: RollDecimals
 }
 
 public struct StatTier: Decodable, Equatable, Sendable, Hashable {
@@ -112,6 +114,23 @@ public struct NinjaPrice: Decodable, Equatable, Sendable {
         if change <= -2 { return .down }
         return .steady
     }
+
+    /// Figma Price Row "Show Trend": the change and the 7-day chart, shown together only when
+    /// poe.ninja has a change and at least two days of data.
+    public var showsTrend: Bool {
+        totalChange != nil && (trend?.compactMap { $0 }.count ?? 0) >= 2
+    }
+
+    /// Figma Price Row "Simple": one line when there's no stack price.
+    public var isSimple: Bool { stack == nil }
+
+    /// The change as shown next to the arrow: whole percent, no sign (the arrow shows the direction).
+    public var changeText: String? {
+        guard showsTrend, let change = totalChange else { return nil }
+        return "\(Int(abs(change).rounded()))%"
+    }
+
+    public var sourceText: String { showsTrend ? "poe.ninja • last 7 days" : "poe.ninja" }
 }
 
 public struct FilterPresetInfo: Decodable, Equatable, Sendable, Identifiable {

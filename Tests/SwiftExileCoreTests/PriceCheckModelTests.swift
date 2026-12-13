@@ -19,6 +19,27 @@ import Testing
      "ninja":{"min":0.1,"max":0.1,"currency":"div","currencyIcon":null,"url":null,"trend":[0,1.5,null,2,3,4,5],"totalChange":15}}
     """#
 
+    @Test func decodesTwiceCorruptedItem() throws {
+        let json = Self.checkJSON
+            .replacingOccurrences(of: #""corrupted":false,"unidentified""#, with: #""corrupted":true,"twiceCorrupted":true,"unidentified""#)
+        let check = try EngineJSON.decode(PriceCheck.self, from: json)
+        #expect(check.item.corrupted)
+        #expect(check.item.twiceCorrupted == true)
+        // Engine builds from before EE2 0.16.5 don't send the field.
+        #expect(try EngineJSON.decode(PriceCheck.self, from: Self.checkJSON).item.twiceCorrupted == nil)
+    }
+
+    @Test func decodesExactRollDecimals() throws {
+        // EE2 1.0 data gives "+#% to Critical Hit Chance" `"dp": 2`, a number in place of a Bool.
+        let json = Self.checkJSON.replacingOccurrences(of: #""decimal":false"#, with: #""decimal":2"#)
+        let check = try EngineJSON.decode(PriceCheck.self, from: json)
+        #expect(check.filters.stats.first?.roll?.decimal == .exact(2))
+        #expect(try EngineJSON.decode(PriceCheck.self, from: Self.checkJSON).filters.stats.first?.roll?.decimal == RollDecimals.none)
+        #expect(RollRange.round(5.678, decimal: .exact(2), up: false) == 5.67)
+        #expect(RollRange.round(12.345, decimal: .exact(2), up: true) == 12.35)
+        #expect(RollRange.decimalPlaces(12, decimal: .auto) == 0)
+    }
+
     @Test func decodesCheck() throws {
         let check = try EngineJSON.decode(PriceCheck.self, from: Self.checkJSON)
         #expect(check.item.name == "Snakebite")
@@ -47,6 +68,23 @@ import Testing
         #expect(forecast(-4) == .down)
         #expect(forecast(1.5) == .steady)
         #expect(forecast(nil) == nil)
+    }
+
+    @Test func priceRowFollowsTheDesign() {
+        let trend: [Double?] = [0, nil, 2, 3, 4, 5, 6]
+        let up = NinjaPrice(min: 12, max: 14, currency: "chaos", trend: trend, totalChange: 15.4)
+        #expect(up.showsTrend && up.isSimple)
+        #expect(up.changeText == "15%")
+        #expect(up.sourceText == "poe.ninja • last 7 days")
+        #expect(NinjaPrice(min: 1, max: 1, currency: "div", trend: trend, totalChange: -20.6).changeText == "21%") // no sign
+        // No chart without a change or with fewer than two days of data.
+        for price in [NinjaPrice(min: 1, max: 1, currency: "div", trend: trend, totalChange: nil),
+                      NinjaPrice(min: 1, max: 1, currency: "div", trend: [nil, 3, nil], totalChange: 5),
+                      NinjaPrice(min: 1, max: 1, currency: "div")] {
+            #expect(!price.showsTrend)
+            #expect(price.changeText == nil)
+            #expect(price.sourceText == "poe.ninja")
+        }
     }
 
     @Test func rollRangeMatchesUpstreamSlider() throws {
