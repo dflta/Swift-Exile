@@ -20,6 +20,7 @@ import { calculatedStatToFilter } from "@/web/price-check/filters/create-stat-fi
 import { ModifierType } from "@/parser/modifiers";
 import {
   FilterTag,
+  ItemHasEmptyModifier,
   type FilterPreset,
   type ItemFilters,
   type StatFilter,
@@ -382,6 +383,7 @@ function buildState(item: ParsedItem, previous?: State): State {
     defaultAllSelected: w.defaultAllSelected,
   };
   const presets = createPresets(item, options);
+  for (const preset of presets.presets) splitEmptyModifier(preset);
   const hasEachMod = presets.presets.some((p) => p.id === "filters.preset_exact" || p.id === "filters.preset_base_item");
   if (!hasEachMod && presets.presets.some((p) => p.id === "filters.preset_pseudo")) {
     const stats = eachModFilters(item, options.searchStatRange);
@@ -559,8 +561,16 @@ export function setStat(index: number, disabled: boolean, min: number | null, ma
 /** Changes an item-level filter chip (`key` from `itemFilters`). */
 export function setItemFilter(key: string, disabled: boolean, value: number | null, max: number | null): string {
   if (!state) return json({ error: "no item" });
-  const filters = activePreset(state).filters;
-  if (key === "corrupted") {
+  const preset = activePreset(state);
+  const filters = preset.filters;
+  const emptySlot = emptySlotStat(preset.stats, key);
+  if (emptySlot) {
+    emptySlot.disabled = disabled;
+    if (emptySlot.roll) {
+      if (value !== null) emptySlot.roll.min = value;
+      emptySlot.roll.max = max ?? undefined;
+    }
+  } else if (key === "corrupted") {
     if (filters.corrupted) filters.corrupted.value = !disabled;
   } else if (key === "rarity") {
     if (filters.rarity) filters.rarity.disabled = disabled;
@@ -697,6 +707,47 @@ function eachModFilters(item: ParsedItem, searchStatRange: number): StatFilter[]
     .map((calc) => ({ ...calculatedStatToFilter(calc, searchStatRange, item), disabled: true }));
 }
 
+// MARK: Empty prefix and suffix
+
+const EMPTY_MODIFIER_ID = "item.has_empty_modifier";
+/** Chip keys for the empty-slot filters, shown with the item filters. */
+const EMPTY_SLOT_KEYS: Array<[string, ItemHasEmptyModifier, string]> = [
+  ["emptyPrefix", ItemHasEmptyModifier.Prefix, "Empty Prefix"],
+  ["emptySuffix", ItemHasEmptyModifier.Suffix, "Empty Suffix"],
+];
+
+/** Upstream makes one "# Empty Modifier" stat with an Any / Prefix / Suffix choice. SwiftExile
+ *  replaces it with one filter per slot that has room, so prefixes and suffixes can be searched
+ *  separately or together (the trade query turns each into its own count group). A slot keeps
+ *  upstream's on/off state when upstream's choice covers it. */
+function splitEmptyModifier(preset: FilterPreset) {
+  const index = preset.stats.findIndex((stat) => stat.tradeId[0] === EMPTY_MODIFIER_ID);
+  if (index < 0) return;
+  const original = preset.stats[index];
+  const counts = original.additionalInfo?.emptyModifierInfo;
+  const chosen = original.option?.value;
+  const slots: StatFilter[] = [];
+  for (const [, slot] of EMPTY_SLOT_KEYS) {
+    const count = counts?.[slot] ?? 0;
+    if (count <= 0) continue;
+    const covered = chosen === slot || chosen === ItemHasEmptyModifier.Any;
+    slots.push({
+      ...original,
+      option: { value: slot },
+      disabled: covered ? original.disabled : true,
+      roll: { value: count, min: count, max: undefined, default: { min: count, max: count }, dp: false, isNegated: false },
+    });
+  }
+  preset.stats.splice(index, 1, ...slots);
+}
+
+const isEmptySlot = (stat: StatFilter) => stat.tradeId[0] === EMPTY_MODIFIER_ID;
+
+function emptySlotStat(stats: StatFilter[], key: string) {
+  const slot = EMPTY_SLOT_KEYS.find(([k]) => k === key)?.[1];
+  return slot === undefined ? undefined : stats.find((stat) => isEmptySlot(stat) && stat.option?.value === slot);
+}
+
 // MARK: State description
 
 function updated(s: State) {
@@ -717,7 +768,7 @@ function filterState(s: State) {
       active: p.id === s.presets.active,
     })),
     stats: describeStats(preset.stats, s.item),
-    itemFilters: describeItemFilters(filters, s.item),
+    itemFilters: [...describeItemFilters(filters, s.item), ...describeEmptySlots(preset.stats)],
     searchName: describeSearchName(filters, s.item),
     trade: {
       listingType: filters.trade.listingType,
@@ -793,8 +844,20 @@ function describeItemFilters(filters: ItemFilters, item: ParsedItem) {
   return out;
 }
 
+/** Empty prefix / suffix filters, drawn as item filter chips rather than stats. */
+function describeEmptySlots(stats: StatFilter[]) {
+  return EMPTY_SLOT_KEYS.flatMap(([key, , label]) => {
+    const stat = emptySlotStat(stats, key);
+    if (!stat?.roll) return [];
+    const min = typeof stat.roll.min === "number" ? stat.roll.min : stat.roll.value;
+    const max = typeof stat.roll.max === "number" ? stat.roll.max : null;
+    return [{ key, kind: "numeric" as const, label, value: min, max, disabled: stat.disabled }];
+  });
+}
+
 function describeStats(stats: StatFilter[], item: ParsedItem) {
-  return stats.map((stat, index) => describeStat(stat, index, item));
+  // Indices stay those of the preset's stats, so setStat still finds them.
+  return stats.flatMap((stat, index) => (isEmptySlot(stat) ? [] : [describeStat(stat, index, item)]));
 }
 
 function describeStat(stat: StatFilter, index: number, item: ParsedItem) {
