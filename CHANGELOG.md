@@ -10,9 +10,11 @@
 - New look for the poe.ninja price in the price check: more compact, one line for items without a
   stack price, and an arrow with the 7-day change next to the chart.
 - Fixed: SwiftExile could crash when the price check grew to show trade results.
-- Updated to Exiled Exchange 2 1.0.101: game data for 1.0, new shield types, price checks for
-  swords, daggers, traps and assassin's coins, and fixes for augments in sockets,
-  twice-corrupted items and unknown mods.
+- Updated to Exiled Exchange 2 1.0.104: game data for 1.0, price checks for swords, daggers,
+  traps and assassin's coins, tower shields, targes and crest shields searched as their own
+  type, crossbow searches that leave out Trarthan Cannons, an editable count of unrevealed
+  modifiers, and fixes for waystones, Mageblood, augments in sockets, twice-corrupted items and
+  unknown mods.
 - Native price check: rare and magic items with room for more modifiers get Empty Prefix and
   Empty Suffix filters next to Item Level and Sockets, to search for items with the same open
   slots. Turn on one or both.

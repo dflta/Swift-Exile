@@ -831,7 +831,8 @@ private struct TagBadge: View {
             .padding(.vertical, 1)
             .foregroundStyle(color)
             .background(color.opacity(0.15), in: RoundedRectangle(cornerRadius: 3))
-            .help(sources > 1 ? "Combines \(sources) modifiers" : "")
+            .help(tag == "not" ? "Excludes items with this modifier"
+                  : sources > 1 ? "Combines \(sources) modifiers" : "")
     }
 
     private var color: Color {
@@ -842,6 +843,8 @@ private struct TagBadge: View {
         case "fractured": return Color(red: 0.75, green: 0.65, blue: 0.45)
         case "desecrated": return .purple
         case "rune", "augment": return .teal
+        // Excludes items with this modifier (e.g. crossbows that aren't a Trarthan Cannon).
+        case "not": return .orange
         default: return .secondary
         }
     }

@@ -125,10 +125,11 @@ const NUMERIC_FILTERS: Array<[path: string, label: string]> = [
   ["gemLevel", "Level"],
   ["quality", "Quality"],
   ["unidentifiedTier", "Unidentified"],
+  // Number of unrevealed modifiers (a number since EE2 1.0.103).
+  ["veiled", "Veiled"],
 ];
 const LOGICAL_FILTERS: Array<[path: string, label: (item: ParsedItem) => string]> = [
   ["unidentified", () => "Unidentified"],
-  ["veiled", () => "Veiled"],
   ["foil", () => "Foil Unique"],
   ["mirrored", (item) => (item.isMirrored ? "Mirrored" : "Not Mirrored")],
   ["sanctified", (item) => ((item as { isSanctified?: boolean }).isSanctified ? "Sanctified" : "Not Sanctified")],
@@ -1360,7 +1361,9 @@ const POE2DB_CONVERSIONS = new Map<string, string>([
   [ItemCategory.Gloves, "Gloves"],
   [ItemCategory.Boots, "Boots"],
   [ItemCategory.Quiver, "Quivers"],
-  [ItemCategory.Shield, "Shields"],
+  [ItemCategory.TowerShield, "Tower_Shields"],
+  [ItemCategory.Targe, "Targes"],
+  [ItemCategory.CrestShield, "Crest_Shields"],
   [ItemCategory.Focus, "Foci"],
   [ItemCategory.Buckler, "Bucklers"],
   ["Ruby", "Ruby"],
